@@ -718,3 +718,4 @@ label,.course-visibility-choice{cursor:default}input:is([type=checkbox],[type=ra
   background: var(--ink);
   box-shadow: 0 0 0 1px var(--panel);
 }
+.course-workload-ects { display: block; margin-top: 4px; }

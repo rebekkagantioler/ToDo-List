@@ -359,7 +359,13 @@ function WorkloadBar({work,lecture,target,expectedPercent}:{work:number;lecture:
 
 function CourseProgress({course,data}:{course:Course;data:AppData}){
  const p=courseProgress(course,data);
- return <div className="course-progress">{p.target>0&&<div className="progress-percentages"><span>Selbststudium <b>{p.workTarget>0?`${Math.round(p.workPercent)}%`:"–"}</b></span><span>Gesamt inkl. LV <b>{Math.round(p.totalPercent)}%</b></span></div>}<WorkloadBar work={p.work} lecture={p.lecture} target={p.target}/><small className="muted">{p.target>0?`Selbststudium: ${fmtMinutes(Math.round(p.workTarget))} Ziel · Gesamt: ${fmtMinutes(Math.round(p.target))}`:"Kein Stundenziel hinterlegt · Fortschritt ohne Prozentwertung"}</small></div>
+ const number=new Intl.NumberFormat('de-AT',{maximumFractionDigits:2});
+ return <div className="course-progress">
+  {p.target>0&&<div className="progress-percentages"><span>Selbststudium <b>{p.workTarget>0?`${Math.round(p.workPercent)}%`:'–'}</b></span><span>Gesamt inkl. LV <b>{Math.round(p.totalPercent)}%</b></span></div>}
+  <WorkloadBar work={p.work} lecture={p.lecture} target={p.target}/>
+  <small className="muted">{p.target>0?`Selbststudium: ${fmtMinutes(Math.round(p.workTarget))} Ziel · LV: ${fmtMinutes(Math.round(p.planned))} vorgesehen · Gesamt: ${fmtMinutes(Math.round(p.target))}`:`LV: ${fmtMinutes(Math.round(p.planned))} vorgesehen · Kein Stundenziel hinterlegt`}</small>
+  {p.workloadEcts!==null&&<small className="course-workload-ects muted">{number.format(p.workloadEcts)} von {number.format(course.ects)} ECTS nach Zeitaufwand</small>}
+ </div>;
 }
 function LectureSchedule({embedded=false,course,data,mutate}:{embedded?:boolean;course:Course;data:AppData;mutate:any}){
  const Container=embedded?'section':'details',Heading=embedded?'h2':'summary';

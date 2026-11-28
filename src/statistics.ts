@@ -68,7 +68,8 @@ export function courseProgress(course:Course,data:AppData,now=new Date()){
   return sum+count*Math.max(0,(new Date(`2000-01-01T${e.end_time}`).getTime()-new Date(`2000-01-01T${e.start_time}`).getTime())/60000);
  },0);
  const workTarget=Math.max(0,target-Math.max(planned,lecture));
- return {work,lecture,target,workTarget,workPercent:workTarget?work/workTarget*100:0,totalPercent:target?(work+lecture)/target*100:0};
+ const workloadEcts=course.hours_per_ects>0?(work+lecture)/(60*course.hours_per_ects):null;
+ return {work,lecture,target,planned,workTarget,workloadEcts,workPercent:workTarget?work/workTarget*100:0,totalPercent:target?(work+lecture)/target*100:0};
 }
 export function courseWorkload(courses:Course[],data:AppData,now=new Date()){
  const minutesByCourse=new Map<number,{work:number;lecture:number}>();

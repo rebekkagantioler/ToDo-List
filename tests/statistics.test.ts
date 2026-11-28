@@ -20,7 +20,7 @@ test('Self study target excludes semester attendance, total progress includes el
  const d=confirmedData();d.sessions.push({id:1,course_id:1,task_id:null,started_at:'2026-10-06T09:00',ended_at:'2026-10-06T11:00',kind:'Selbstlernen',note:''});
  const p=courseProgress(course,d,new Date('2026-10-18T12:00'));
  assert.equal(p.target,7500);assert.equal(p.workTarget,7140);assert.equal(p.work,120);assert.equal(p.lecture,180);
- assert.equal(p.totalPercent,4);assert.equal(p.workPercent,120/7140*100);
+ assert.equal(p.planned,360);assert.equal(p.workloadEcts,0.2);assert.equal(p.totalPercent,4);assert.equal(p.workPercent,120/7140*100);
 });
 test('Daily chart splits sessions across local midnight',()=>{
  const sessions=[{id:1,task_id:null,course_id:null,started_at:'2026-10-05T23:30',ended_at:'2026-10-06T01:00',kind:'Selbstlernen',note:''}];
@@ -32,7 +32,7 @@ test('Canceled occurrences are removed from attendance and the planned study tar
  const d=confirmedData();d.settings.push({key:exclusionKey(1),value:JSON.stringify(['2026-10-12'])});
  assert.equal(attendance(d,new Date('2026-10-18T12:00')).length,1);
  const p=courseProgress(course,d,new Date('2026-10-18T12:00'));
- assert.equal(p.lecture,90);assert.equal(p.workTarget,7500-270);
+ assert.equal(p.lecture,90);assert.equal(p.planned,270);assert.equal(p.workTarget,7500-270);
  d.settings=d.settings.filter(s=>s.key!==exclusionKey(1));
  assert.equal(attendance(d,new Date('2026-10-18T12:00')).length,2);
 });
