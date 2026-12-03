@@ -196,3 +196,15 @@
  background: var(--soft);
  color: var(--ink);
 }
+
+.study-course-name small {
+ display: block;
+ margin-top: .2rem;
+ color: var(--muted);
+ font-weight: 400;
+}
+.study-assignment select {
+ min-width: 0;
+ max-width: 100%;
+ text-overflow: ellipsis;
+}
