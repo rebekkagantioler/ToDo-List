@@ -36,18 +36,31 @@
 .study-progress-heading, .study-progress-meta { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .study-progress-heading strong { font: 700 1.6rem/1 'Space Grotesk', sans-serif; }
 .study-progress-heading span, .study-progress-meta { color: #d0e7e0; font-size: .78rem; }
-.study-progress progress {
+.study-progress-track {
+ display: flex;
  width: 100%;
- height: 8px;
- appearance: none;
- border: 0;
+ height: 9px;
  border-radius: 99px;
  overflow: hidden;
  background: #d0e7e033;
 }
-.study-progress progress::-webkit-progress-bar { background: transparent; }
-.study-progress progress::-webkit-progress-value { background: #9edcba; border-radius: 99px; }
-.study-progress progress::-moz-progress-bar { background: #9edcba; border-radius: 99px; }
+.study-progress-earned { background: #80c9a4; }
+.study-progress-projected { background: #d5f6e4; }
+.study-hero .study-progress-forecast {
+ display: flex;
+ align-items: baseline;
+ gap: .4rem;
+ margin: 0;
+ color: #e4f6ed;
+ font-size: .78rem;
+}
+.study-progress-forecast span {
+ flex: 0 0 8px;
+ height: 8px;
+ align-self: center;
+ border-radius: 2px;
+ background: #d5f6e4;
+}
 
 .study-filters {
  display: grid;

@@ -104,6 +104,11 @@ export function StudyOverview({data, save}: {data: AppData; save: (key: string, 
  const otherCurrent = courseLinks.filter(link => link.level === degree && link.match && !groups.current.some(row => row.id === link.match?.row.id));
  const unassigned = courseLinks.filter(link => !link.match && (!link.level || link.level === degree));
  const counts = {open: groups.open.length, current: groups.current.length + otherCurrent.length, done: groups.done.length};
+ const projected = groups.current.reduce((sum, row) => {
+  const runningCredits = courseLinks.reduce((credits, link) =>
+   link.match?.level === degree && link.match.row.id === row.id ? credits + link.course.ects : credits, 0);
+  return sum + Math.min(row.ects, runningCredits);
+ }, 0);
  const percentage = total ? Math.round(100 * earned / total) : 0;
  async function update(key: string, value: () => Promise<string>) {
   if (saving.current) return;
@@ -139,7 +144,13 @@ export function StudyOverview({data, save}: {data: AppData; save: (key: string, 
    </div>
    {plan && <div className="study-progress">
     <div className="study-progress-heading"><div><strong>{format.format(earned)}</strong> <span>von {ects(total)} erreicht</span></div><b>{percentage} %</b></div>
-    <progress max={total || 1} value={earned} aria-label="Erreichte ECTS"/>
+    <div className="study-progress-track" role="progressbar" aria-label="Studienfortschritt"
+     aria-valuemin={0} aria-valuemax={total || 1} aria-valuenow={earned}
+     aria-valuetext={`${format.format(earned)} von ${ects(total)} erreicht${projected > 0 ? `. Bei Bestehen der laufenden Kurse: ${ects(earned + projected)}` : ''}`}>
+     <span className="study-progress-earned" style={{width: `${total ? 100 * earned / total : 0}%`}}/>
+     <span className="study-progress-projected" style={{width: `${total ? 100 * projected / total : 0}%`}}/>
+    </div>
+    {projected > 0 && <p className="study-progress-forecast"><span aria-hidden="true"/> +{ects(projected)} bei Bestehen · dann {ects(earned + projected)}</p>}
     <div className="study-progress-meta"><span>{ects(credited)} angerechnet</span><span>{ects(total - earned)} verbleibend</span></div>
    </div>}
   </header>
