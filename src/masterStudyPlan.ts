@@ -51,3 +51,18 @@ export const masterRequirements = [
  requirement('masterarbeit', general, 'Masterarbeit', 'Masterarbeit', 22.5),
  requirement('defensio', general, 'Masterarbeit', 'Defensio', 2.5),
 ];
+
+// Anerkennungsverordnung 200/2025, Bachelor (alt) → Master 2026W.
+export const masterRecognitionRules: Readonly<Record<string, readonly string[]>> = {
+ 'bw-bildungsforschung': [
+  'VO Bildungsforschung und Entwicklung von Schule und Unterricht',
+  'PS Bildungsforschung und Entwicklung von Schule und Unterricht',
+ ],
+ 'ma-analysis-vo': ['VU Analysis und Stochastik im Schulunterricht'],
+ 'ma-analysis-ue': ['PS Analysis 2 für Lehramtsstudierende'],
+ 'ma-stochastik-vu': ['VU Analysis und Stochastik im Schulunterricht'],
+ 'ma-stochastik-ue': ['PS Stochastik'],
+ 'ma-geometrie-vo': ['VU Algebra und Geometrie im Schulunterricht'],
+ 'ma-geometrie-ue': ['PS Geometrie'],
+ 'di-datenbanken': ['VU Datenbanksysteme'],
+};

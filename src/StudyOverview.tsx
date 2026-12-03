@@ -3,7 +3,7 @@ import {useRef, useState} from 'react';
 import {activeSemester, courseInSemester, semesters, semesterStatus} from './semesters';
 import {isPrivateCourse} from './courseArea';
 import type {AppData} from './types';
-import {masterRequirements} from './masterStudyPlan';
+import {masterRecognitionRules, masterRequirements} from './masterStudyPlan';
 import './studyOverview.css';
 
 const planKeys = {Bachelor: 'study-plan-2026', Master: 'study-master-plan-2026'};
@@ -30,6 +30,21 @@ const ects = (value: number) => `${format.format(value)} ECTS`;
 const normalize = (name: string) => name.toLocaleLowerCase('de-AT')
  .replace(/\bfür lehramt(?:sstudierende)?\b/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+function masterPlanFromExams(exams: Exam[]): StudyPlan {
+ const examByTitle = new Map(exams.map(exam => [normalize(exam.name), exam]));
+ const usedCodes = new Set<string>();
+ const requirements = masterRequirements.map(row => {
+  const sources = masterRecognitionRules[row.id];
+  if (!sources) return row;
+  const matches = sources.map(name => examByTitle.get(normalize(name)));
+  const evidence = matches.flatMap(exam => exam ? [exam.code] : []);
+  if (evidence.length !== sources.length) return row;
+  for (const code of evidence) usedCodes.add(code);
+  return {...row, evidence};
+ });
+ return {version: 1, degree: 'Master', requirements, exams: exams.filter(exam => usedCodes.has(exam.code))};
+}
+
 function parsePlan(raw: string, degree: Degree): StudyPlan {
  const plan = JSON.parse(raw) as StudyPlan;
  if (plan?.version !== 1 || !Array.isArray(plan.requirements) || !plan.requirements.length || !Array.isArray(plan.exams)) throw new Error('Ungültige Studienübersicht.');
@@ -54,12 +69,13 @@ export function StudyOverview({data, save}: {data: AppData; save: (key: string, 
  const [error, setError] = useState('');
  const saving = useRef(false);
  const settings = new Map(data.settings.map(setting => [setting.key, setting.value]));
- const plans = new Map<Degree, StudyPlan>([['Master', {version: 1, degree: 'Master', requirements: masterRequirements, exams: []}]]);
+ const plans = new Map<Degree, StudyPlan>();
  for (const level of degrees) {
   const value = settings.get(planKeys[level]);
   if (!value) continue;
   try { plans.set(level, parsePlan(value, level)); } catch { /* An invalid plan can be imported again. */ }
  }
+ if (!plans.has('Master')) plans.set('Master', masterPlanFromExams(plans.get('Bachelor')?.exams ?? []));
  const planKey = planKeys[degree];
  const plan = plans.get(degree);
  const stored = settings.get(planKey);
@@ -156,7 +172,11 @@ export function StudyOverview({data, save}: {data: AppData; save: (key: string, 
   </header>
   <div className="study-degrees" role="group" aria-label="Studienabschnitt">
    {degrees.map(level => <button key={level} type="button" aria-pressed={degree === level}
-    onClick={() => setDegree(level)}>{level}</button>)}
+    onClick={() => {
+     if (degree === level) return;
+     setDegree(level);
+     setFilter('open');
+    }}>{level}</button>)}
   </div>
   {unassigned.length > 0 && filter !== 'current' && <button className="study-unassigned-link" type="button" onClick={() => setFilter('current')}>
    <TriangleAlert size={18} aria-hidden="true"/>
@@ -233,7 +253,7 @@ export function StudyOverview({data, save}: {data: AppData; save: (key: string, 
    In diesem Semester sind dem {degree} keine laufenden Kurse zugeordnet.
   </p>}
   {plan && plan.exams.length > 0 && filter === 'done' && <details className="study-group study-transcript">
-   <summary>Bestandene Prüfungen im alten Curriculum <span>{plan.exams.length}</span><ChevronDown size={16} className="study-chevron" aria-hidden="true"/></summary>
+   <summary>{degree === 'Master' ? 'Grundlage der Master-Anrechnungen' : 'Bestandene Prüfungen im alten Curriculum'} <span>{plan.exams.length}</span><ChevronDown size={16} className="study-chevron" aria-hidden="true"/></summary>
    <ul className="study-list">{plan.exams.map(exam => <li className="study-inline-row" key={exam.code}>
     <div><strong>{exam.name}</strong><small>{exam.code} · {exam.date} · {exam.grade}</small></div>
     <span className="study-ects">{ects(exam.ects)}</span>
@@ -242,7 +262,9 @@ export function StudyOverview({data, save}: {data: AppData; save: (key: string, 
   <footer className="study-sources">
    {degree === 'Bachelor' && <a href="https://www.uibk.ac.at/media/filer_public/0a/49/0a497534-9440-4f52-b64a-99406ac7c2db/lehramtscurriculum_2026.pdf">Curriculum</a>}
    {degree === 'Master' && <a href="https://www.uibk.ac.at/de/lehrerinnenbildung/studium/ba-ma-lehramt/">Master-Curriculum und Studienverläufe</a>}
-   <a href="https://www.uibk.ac.at/de/lehrerinnenbildung/studium/studienumstellung-2026/aquivalenzrechner/">Äquivalenzlisten der Universität Innsbruck</a>
+   {degree === 'Master' ?
+    <a href="https://www.uibk.ac.at/media/filer_public/3c/64/3c64c91c-351b-4610-a2dd-7605addc0ce4/25.pdf#page=2">Anerkennungsverordnung der Universität Innsbruck</a>
+    : <a href="https://www.uibk.ac.at/de/lehrerinnenbildung/studium/studienumstellung-2026/aquivalenzrechner/">Äquivalenzlisten der Universität Innsbruck</a>}
   </footer>
  </div>;
 }
