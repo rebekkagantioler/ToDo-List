@@ -148,3 +148,51 @@
  .study-course summary .study-chevron { grid-column: 4; grid-row: 1; }
  .study-course summary .study-status, .study-course summary .study-ects { grid-row: 2; }
 }
+
+.study-degrees {
+ display: flex;
+ gap: 1.3rem;
+ border-bottom: 1px solid var(--line);
+}
+.study-degrees button {
+ padding: .65rem .45rem;
+ border-bottom: 3px solid transparent;
+ background: transparent;
+ color: var(--muted);
+ font-weight: 650;
+}
+.study-degrees button[aria-pressed="true"] { border-color: var(--teal); color: var(--ink); }
+.study-unassigned-link {
+ display: flex;
+ align-items: center;
+ gap: .55rem;
+ width: 100%;
+ padding: .75rem 1rem;
+ border: 1px solid color-mix(in srgb, var(--orange) 44%, var(--line));
+ border-radius: 12px;
+ background: color-mix(in srgb, var(--orange) 12%, var(--panel));
+ text-align: left;
+ font-weight: 650;
+}
+.study-unassigned-link svg, .study-unassigned h2 svg { flex-shrink: 0; color: var(--orange); }
+.study-unassigned-link span { margin-left: auto; font-size: .79rem; text-decoration: underline; }
+.study-unassigned > header { background: color-mix(in srgb, var(--orange) 12%, var(--panel)); }
+.study-unassigned h2 { display: flex; align-items: center; gap: .5rem; }
+.study-unassigned p { margin: .75rem 1.15rem; color: var(--muted); font-size: .86rem; }
+.study-assignment {
+ display: flex;
+ flex-wrap: wrap;
+ align-items: center;
+ gap: .45rem;
+ margin-top: .35rem;
+ color: var(--muted);
+ font-size: .78rem;
+}
+.study-assignment select {
+ width: auto;
+ padding: .3rem .55rem;
+ border: 1px solid var(--line);
+ border-radius: 8px;
+ background: var(--soft);
+ color: var(--ink);
+}

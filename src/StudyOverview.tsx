@@ -1,11 +1,14 @@
-import {CalendarDays, Check, ChevronDown, Circle, GraduationCap} from 'lucide-react';
+import {CalendarDays, Check, ChevronDown, Circle, GraduationCap, TriangleAlert} from 'lucide-react';
 import {useRef, useState} from 'react';
 import {activeSemester, courseInSemester, semesters, semesterStatus} from './semesters';
 import {isPrivateCourse} from './courseArea';
 import type {AppData} from './types';
 import './studyOverview.css';
 
-const planKey = 'study-plan-2026';
+const planKeys = {Bachelor: 'study-plan-2026', Master: 'study-master-plan-2026'};
+const degrees = ['Bachelor', 'Master'] as const;
+type Degree = typeof degrees[number];
+const degreeKey = (courseId: number) => `study-degree-${courseId}`;
 const recordedStatuses = ['Offen', 'Angerechnet', 'Bestanden'] as const;
 type RecordedStatus = typeof recordedStatuses[number];
 type StudyStatus = RecordedStatus | 'Dieses Semester';
@@ -19,16 +22,17 @@ type Subject = 'Mathematik' | 'Digitale Grundbildung und Informatik' | 'Bildungs
 const subjects: Subject[] = ['Mathematik', 'Digitale Grundbildung und Informatik', 'Bildungswissenschaftliche Grundlagen'];
 type Requirement = {id: string; subject: Subject; name: string; ects: number; evidence?: string[]; note?: string};
 type Exam = {code: string; name: string; ects: number; date: string; grade: string};
-type StudyPlan = {version: 1; requirements: Requirement[]; exams: Exam[]};
+type StudyPlan = {version: 1; degree?: Degree; requirements: Requirement[]; exams: Exam[]};
 const completed = (status: StudyStatus) => status === 'Angerechnet' || status === 'Bestanden';
 const format = new Intl.NumberFormat('de-AT', {maximumFractionDigits: 2});
 const ects = (value: number) => `${format.format(value)} ECTS`;
 const normalize = (name: string) => name.toLocaleLowerCase('de-AT')
  .replace(/\bfür lehramt(?:sstudierende)?\b/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-function parsePlan(raw: string): StudyPlan {
+function parsePlan(raw: string, degree: Degree): StudyPlan {
  const plan = JSON.parse(raw) as StudyPlan;
  if (plan?.version !== 1 || !Array.isArray(plan.requirements) || !plan.requirements.length || !Array.isArray(plan.exams)) throw new Error('Ungültige Studienübersicht.');
+ if ((plan.degree ?? 'Bachelor') !== degree) throw new Error(`Diese Datei gehört in die Ansicht „${plan.degree ?? 'Bachelor'}“.`);
  const codes = new Set(plan.exams.map(exam => exam?.code));
  const validEcts = (value: number) => Number.isFinite(value) && value >= 0;
  if (codes.size !== plan.exams.length || plan.exams.some(exam =>
@@ -43,29 +47,41 @@ function parsePlan(raw: string): StudyPlan {
 }
 
 export function StudyOverview({data, save}: {data: AppData; save: (key: string, value: string) => Promise<unknown>}) {
+ const [degree, setDegree] = useState<Degree>('Bachelor');
  const [filter, setFilter] = useState<Filter>('open');
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
  const saving = useRef(false);
  const settings = new Map(data.settings.map(setting => [setting.key, setting.value]));
- let plan: StudyPlan | undefined;
+ const plans = new Map<Degree, StudyPlan>();
+ for (const level of degrees) {
+  const value = settings.get(planKeys[level]);
+  if (!value) continue;
+  try { plans.set(level, parsePlan(value, level)); } catch { /* An invalid plan can be imported again. */ }
+ }
+ const planKey = planKeys[degree];
+ const plan = plans.get(degree);
  const stored = settings.get(planKey);
- try { if (stored) plan = parsePlan(stored); } catch { /* The import control also allows repairing an invalid saved plan. */ }
  const now = new Date();
  const semester = activeSemester(semesters(data, now), now);
  const current = semesterStatus(semester, now) === 'Aktuell'
   ? data.courses.filter(course => courseInSemester(course, semester) && !isPrivateCourse(course, data)) : [];
  const requirements = plan?.requirements ?? [];
+ const candidates = degrees.flatMap(level =>
+  (plans.get(level)?.requirements ?? []).map(row => ({level, id: row.id, name: normalize(row.name)}))
+ );
  const withoutType = (name: string) => name.replace(/^(vo|ue|ps|vu|pr|se|sl) /, '');
- const matchedCourses = new Map(current.flatMap(course => {
+ const courseLinks = current.map(course => {
+  const assigned = degrees.find(level => level === settings.get(degreeKey(course.id)));
+  const available = assigned ? candidates.filter(row => row.level === assigned) : candidates;
   const name = normalize(course.name);
   const variants = [name, normalize(`${course.code} ${course.name}`)];
-  const exact = requirements.filter(row => variants.includes(normalize(row.name)));
-  if (exact.length === 1) return [[course.id, exact[0].id] as const];
-  const byTitle = requirements.filter(row => withoutType(normalize(row.name)) === name);
-  return byTitle.length === 1 ? [[course.id, byTitle[0].id] as const] : [];
- }));
- const currentIds = new Set(matchedCourses.values());
+  const exact = available.filter(row => variants.includes(row.name));
+  const matches = exact.length ? exact : available.filter(row => withoutType(row.name) === name);
+  const match = matches.length === 1 ? matches[0] : undefined;
+  return {course, assigned, level: assigned ?? match?.level, match};
+ });
+ const currentIds = new Set(courseLinks.flatMap(link => link.match?.level === degree ? [link.match.id] : []));
  const rows = requirements.map(row => {
   const saved = recordedStatuses.find(state => state === settings.get(`${planKey}-${row.id}`));
   const baseline: RecordedStatus = row.evidence?.length ? 'Angerechnet' : 'Offen';
@@ -82,7 +98,8 @@ export function StudyOverview({data, save}: {data: AppData; save: (key: string, 
   current: rows.filter(row => row.status === 'Dieses Semester'),
   done: rows.filter(row => completed(row.status)),
  };
- const otherCurrent = current.filter(course => !matchedCourses.has(course.id));
+ const otherCurrent = courseLinks.filter(link => link.level === degree && !link.match);
+ const unassigned = courseLinks.filter(link => !link.level);
  const counts = {open: groups.open.length, current: groups.current.length + otherCurrent.length, done: groups.done.length};
  const percentage = total ? Math.round(100 * earned / total) : 0;
  async function update(key: string, value: () => Promise<string>) {
@@ -94,11 +111,22 @@ export function StudyOverview({data, save}: {data: AppData; save: (key: string, 
   catch (problem) { setError(problem instanceof Error ? problem.message : 'Speichern fehlgeschlagen.'); }
   finally { saving.current = false; setBusy(false); }
  }
+ const renderCourseAssignment = (link: typeof courseLinks[number]) => <label className="study-assignment">
+  <span>Studienabschnitt</span>
+  <select value={link.assigned ?? ''} disabled={busy} aria-label={`Studienabschnitt für ${link.course.name}`}
+   onChange={event => {
+    const value = event.target.value;
+    void update(degreeKey(link.course.id), async () => value);
+   }}>
+   <option value="">Automatisch</option>
+   {degrees.map(level => <option key={level}>{level}</option>)}
+  </select>
+ </label>;
  return <div className="study-overview">
   <header className="study-hero">
    <div className="study-hero-title">
     <span className="study-hero-icon"><GraduationCap size={24} aria-hidden="true"/></span>
-    <div><h1>Studienübersicht</h1><p>Bachelor Lehramt Sekundarstufe · Curriculum 2026W</p></div>
+    <div><h1>Studienübersicht</h1><p>{degree} Lehramt Sekundarstufe{plan ? ' · Curriculum 2026W' : ''}</p></div>
    </div>
    {plan && <div className="study-progress">
     <div className="study-progress-heading"><div><strong>{format.format(earned)}</strong> <span>von {ects(total)} erreicht</span></div><b>{percentage} %</b></div>
@@ -106,15 +134,24 @@ export function StudyOverview({data, save}: {data: AppData; save: (key: string, 
     <div className="study-progress-meta"><span>{ects(credited)} angerechnet</span><span>{ects(total - earned)} verbleibend</span></div>
    </div>}
   </header>
+  <div className="study-degrees" role="group" aria-label="Studienabschnitt">
+   {degrees.map(level => <button key={level} type="button" aria-pressed={degree === level}
+    onClick={() => setDegree(level)}>{level}</button>)}
+  </div>
+  {unassigned.length > 0 && filter !== 'current' && <button className="study-unassigned-link" type="button" onClick={() => setFilter('current')}>
+   <TriangleAlert size={18} aria-hidden="true"/>
+   {unassigned.length === 1 ? '1 laufender Kurs ohne Zuordnung' : `${unassigned.length} laufende Kurse ohne Zuordnung`}
+   <span>Kurse anzeigen</span>
+  </button>}
   {error && <p className="save-error" role="alert">{error}</p>}
-  {plan ? <>
-   <div className="study-filters" role="group" aria-label="Kurse nach Status filtern">
+  {(plan || degree === 'Master') && <div className="study-filters" role="group" aria-label="Kurse nach Status filtern">
     {filters.map(({key, label, Icon}) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
      <Icon size={16} aria-hidden="true"/><span>{label}</span><b>{counts[key]}</b>
     </button>)}
-   </div>
+   </div>}
    {filter === 'current' && <p className="study-semester"><CalendarDays size={16} aria-hidden="true"/>{semester.name}</p>}
-   {counts[filter] === 0 && <p className="study-empty" role="status">{{
+  {plan ? <>
+   {counts[filter] === 0 && !(filter === 'current' && unassigned.length) && <p className="study-empty" role="status">{{
     open: 'Alle Anforderungen sind erledigt oder laufen gerade.',
     current: 'In diesem Semester sind keine laufenden Hochschulkurse eingetragen.',
     done: 'Hier erscheinen bestandene und angerechnete Kurse.',
@@ -147,21 +184,31 @@ export function StudyOverview({data, save}: {data: AppData; save: (key: string, 
      </ul>
     </section>;
    })}
-  </> : <section className="study-group study-import">
-   <h2>Studienstand importieren</h2>
-   <p>{stored ? 'Der gespeicherte Studienstand ist ungültig. Lade die vorbereitete JSON-Datei erneut.' : 'Lade die vorbereitete JSON-Datei mit den Prüfungen und dem Studienplan.'}</p>
+  </> : (degree === 'Bachelor' || filter !== 'current') && <section className="study-group study-import">
+   <h2>{degree === 'Master' ? 'Master-Studienstand' : 'Studienstand importieren'}</h2>
+   <p>{stored ? 'Der gespeicherte Studienstand ist ungültig. Lade die vorbereitete JSON-Datei erneut.' : degree === 'Master' ? 'Für den Master ist noch kein eigener Studienplan importiert.' : 'Lade die vorbereitete JSON-Datei mit den Prüfungen und dem Studienplan.'}</p>
    <input type="file" accept=".json,application/json" aria-label="Studienstand als JSON importieren" disabled={busy} onChange={event => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (file) void update(planKey, async () => JSON.stringify(parsePlan(await file.text())));
+    if (file) void update(planKey, async () => JSON.stringify(parsePlan(await file.text(), degree)));
    }}/>
   </section>}
-  {(!plan || filter === 'current') && otherCurrent.length > 0 && <section className="study-group">
-   <header><h2>{plan ? 'Weitere Kurse im Semester' : `Dieses Semester · ${semester.name}`}</h2></header>
-   <ul className="study-list">{otherCurrent.map(course => <li className="study-inline-row" key={course.id}>
-    <strong>{course.name}</strong><span className="study-ects">{ects(course.ects)}</span>
+  {filter === 'current' && otherCurrent.length > 0 && <section className="study-group">
+   <header><h2>{degree}-Kurse ohne Modulzuordnung</h2></header>
+   <ul className="study-list">{otherCurrent.map(link => <li className="study-inline-row" key={link.course.id}>
+    <div><strong>{link.course.name}</strong>{renderCourseAssignment(link)}</div><span className="study-ects">{ects(link.course.ects)}</span>
    </li>)}</ul>
   </section>}
+  {filter === 'current' && unassigned.length > 0 && <section className="study-group study-unassigned">
+   <header><h2><TriangleAlert size={18} aria-hidden="true"/> Nicht zugeordnete laufende Kurse</h2><span>{unassigned.length}</span></header>
+   <p>Für diese Kurse wurde keine eindeutige Zuordnung gefunden. Du kannst sie einem Studienabschnitt zuweisen.</p>
+   <ul className="study-list">{unassigned.map(link => <li className="study-inline-row" key={link.course.id}>
+    <div><strong>{link.course.name}</strong>{renderCourseAssignment(link)}</div><span className="study-ects">{ects(link.course.ects)}</span>
+   </li>)}</ul>
+  </section>}
+  {!plan && filter === 'current' && !otherCurrent.length && !unassigned.length && <p className="study-empty">
+   In diesem Semester sind dem {degree} keine laufenden Kurse zugeordnet.
+  </p>}
   {plan && filter === 'done' && <details className="study-group study-transcript">
    <summary>Bestandene Prüfungen im alten Curriculum <span>{plan.exams.length}</span><ChevronDown size={16} className="study-chevron" aria-hidden="true"/></summary>
    <ul className="study-list">{plan.exams.map(exam => <li className="study-inline-row" key={exam.code}>
@@ -170,7 +217,7 @@ export function StudyOverview({data, save}: {data: AppData; save: (key: string, 
    </li>)}</ul>
   </details>}
   <footer className="study-sources">
-   <a href="https://www.uibk.ac.at/media/filer_public/0a/49/0a497534-9440-4f52-b64a-99406ac7c2db/lehramtscurriculum_2026.pdf">Curriculum</a>
+   {degree === 'Bachelor' && <a href="https://www.uibk.ac.at/media/filer_public/0a/49/0a497534-9440-4f52-b64a-99406ac7c2db/lehramtscurriculum_2026.pdf">Curriculum</a>}
    <a href="https://www.uibk.ac.at/de/lehrerinnenbildung/studium/studienumstellung-2026/aquivalenzrechner/">Äquivalenzlisten der Universität Innsbruck</a>
   </footer>
  </div>;
