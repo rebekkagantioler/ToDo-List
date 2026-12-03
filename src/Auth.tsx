@@ -1,13 +1,13 @@
 import {DirectLabel} from './DirectLabel';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { cloud, setTimerOwner } from './cloud';
 import { credentialsEmail } from './credentials';
 export function Auth({children}:{children:ReactNode}) {
- const [ready,setReady]=useState(!cloud),[signedIn,setSignedIn]=useState(false),[username,setUsername]=useState(''),[password,setPassword]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[register,setRegister]=useState(false);
- useEffect(()=>{if(!cloud)return;cloud.auth.getSession().then(({data,error})=>{setTimerOwner(data.session?.user.id||'local');setSignedIn(!!data.session);setReady(true);if(error)setMessage(error.message)});const {data}=cloud.auth.onAuthStateChange((_event,session)=>{setTimerOwner(session?.user.id||'local');setSignedIn(!!session);setReady(true)});return()=>data.subscription.unsubscribe()},[]);
+ const [ready,setReady]=useState(!cloud),[userId,setUserId]=useState<string | null>(null),[username,setUsername]=useState(''),[password,setPassword]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[register,setRegister]=useState(false);
+ useEffect(()=>{if(!cloud)return;cloud.auth.getSession().then(({data,error})=>{setTimerOwner(data.session?.user.id||'local');setUserId(data.session?.user.id ?? null);setReady(true);if(error)setMessage(error.message)});const {data}=cloud.auth.onAuthStateChange((_event,session)=>{setTimerOwner(session?.user.id||'local');setUserId(session?.user.id ?? null);setReady(true)});return()=>data.subscription.unsubscribe()},[]);
  if(!cloud)return children;
  if(!ready)return <div className="loading">Anmeldung prüfen …</div>;
- if(signedIn)return <><button className="cloud-signout secondary" onClick={()=>cloud!.auth.signOut()}>Abmelden</button>{children}</>;
+ if(userId)return <Fragment key={userId}><button className="cloud-signout secondary" onClick={()=>cloud!.auth.signOut()}>Abmelden</button>{children}</Fragment>;
  const loginName=(import.meta.env.VITE_LOGIN_USERNAME||'').trim();
  const loginEmail=(import.meta.env.VITE_LOGIN_EMAIL||'').trim();
  async function submit(){
